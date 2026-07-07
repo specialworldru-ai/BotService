@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bot Marketplace - Продажа ботов</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: system-ui; }
+    </style>
+</head>
+<body class="bg-gray-900 text-white">
+    <nav class="bg-gray-800 p-4">
+        <div class="max-w-6xl mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-bold">🤖 BotMarket</h1>
+            <div id="nav-links" class="flex gap-4">
+                <!-- JS will populate -->
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-6xl mx-auto p-6">
+        <div id="auth-section" class="hidden">
+            <h2 class="text-xl mb-4">Авторизация</h2>
+            <div class="max-w-md mx-auto bg-gray-800 p-6 rounded-xl">
+                <input id="email" type="email" placeholder="Email" class="w-full p-3 bg-gray-700 rounded mb-3">
+                <input id="password" type="password" placeholder="Пароль" class="w-full p-3 bg-gray-700 rounded mb-3">
+                <button onclick="signUp()" class="w-full bg-green-600 hover:bg-green-700 p-3 rounded mb-2">Регистрация</button>
+                <button onclick="signIn()" class="w-full bg-blue-600 hover:bg-blue-700 p-3 rounded">Войти</button>
+                <p id="auth-message" class="text-center mt-3 text-sm"></p>
+            </div>
+        </div>
+
+        <div id="main-app" class="hidden">
+            <div class="flex justify-between items-center mb-8">
+                <h2 class="text-3xl font-bold">Мои лоты и профиль</h2>
+                <button onclick="logout()" class="bg-red-600 px-4 py-2 rounded">Выйти</button>
+            </div>
+            
+            <!-- Profile -->
+            <div class="bg-gray-800 p-6 rounded-xl mb-8">
+                <h3 class="text-xl mb-4">Профиль</h3>
+                <div id="profile-info"></div>
+            </div>
+
+            <!-- Listings -->
+            <div class="mb-8">
+                <div class="flex justify-between mb-4">
+                    <h3 class="text-2xl">Мои лоты</h3>
+                    <button onclick="showCreateLotModal()" class="bg-green-600 px-6 py-2 rounded">+ Новый лот</button>
+                </div>
+                <div id="my-listings" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+            </div>
+
+            <!-- Marketplace -->
+            <div>
+                <h3 class="text-2xl mb-4">Все лоты</h3>
+                <div id="marketplace" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Lot Modal -->
+    <div id="create-lot-modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center">
+        <div class="bg-gray-800 p-8 rounded-2xl max-w-md w-full">
+            <h3 class="text-2xl mb-6">Создать новый лот</h3>
+            <input id="lot-title" placeholder="Название бота" class="w-full p-3 bg-gray-700 rounded mb-3">
+            <textarea id="lot-desc" placeholder="Описание" class="w-full p-3 bg-gray-700 rounded mb-3 h-32"></textarea>
+            <input id="lot-price" type="number" placeholder="Цена (RUB)" class="w-full p-3 bg-gray-700 rounded mb-6">
+            <div class="flex gap-3">
+                <button onclick="createLot()" class="flex-1 bg-green-600 py-3 rounded">Опубликовать</button>
+                <button onclick="hideCreateLotModal()" class="flex-1 bg-gray-600 py-3 rounded">Отмена</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Supabase setup - replace with your keys
+        const supabaseUrl = 'https://your-project.supabase.co';
+        const supabaseKey = 'your-anon-key';
+        const supabase = Supabase.createClient(supabaseUrl, supabaseKey);
+
+        let currentUser = null;
+
+        async function checkAuth() {
+            const { data: { session } } = await supabase.auth.getSession();
+            currentUser = session?.user;
+            updateUI();
+        }
+
+        function updateUI() {
+            const authSection = document.getElementById('auth-section');
+            const mainApp = document.getElementById('main-app');
+            
+            if (currentUser) {
+                authSection.classList.add('hidden');
+                mainApp.classList.remove('hidden');
+                loadProfile();
+                loadListings();
+            } else {
+                authSection.classList.remove('hidden');
+                mainApp.classList.add('hidden');
+            }
+        }
+
+        async function signUp() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const { error } = await supabase.auth.signUp({ email, password });
+            if (error) showMessage(error.message, 'red');
+            else showMessage('Проверьте email для подтверждения!', 'green');
+        }
+
+        async function signIn() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            const { error } = await supabase.auth.signInWithPassword({ email, password });
+            if (error) showMessage(error.message, 'red');
+            else {
+                currentUser = (await supabase.auth.getUser()).data.user;
+                updateUI();
+            }
+        }
+
+        async function logout() {
+            await supabase.auth.signOut();
+            currentUser = null;
+            updateUI();
+        }
+
+        function showMessage(msg, color) {
+            const el = document.getElementById('auth-message');
+            el.textContent = msg;
+            el.style.color = color;
+        }
+
+        async function loadProfile() {
+            document.getElementById('profile-info').innerHTML = `
+                <p><strong>Email:</strong> ${currentUser.email}</p>
+                <p><strong>ID:</strong> ${currentUser.id}</p>
+            `;
+        }
+
+        async function loadListings() {
+            // Mock for now
+            document.getElementById('my-listings').innerHTML = '<p class="col-span-3 text-gray-400">Пока нет лотов. Создайте первый!</p>';
+            document.getElementById('marketplace').innerHTML = `
+                <div class="bg-gray-800 p-6 rounded-xl">
+                    <h4 class="font-semibold">Пример: Telegram Bot для уведомлений</h4>
+                    <p class="text-gray-400 my-2">Простой бот на Python</p>
+                    <p class="text-green-400 font-bold">1500 RUB</p>
+                </div>
+            `;
+        }
+
+        function showCreateLotModal() {
+            document.getElementById('create-lot-modal').classList.remove('hidden');
+        }
+
+        function hideCreateLotModal() {
+            document.getElementById('create-lot-modal').classList.add('hidden');
+        }
+
+        async function createLot() {
+            const title = document.getElementById('lot-title').value;
+            const desc = document.getElementById('lot-desc').value;
+            const price = document.getElementById('lot-price').value;
+            
+            if (!title || !price) {
+                alert('Заполните название и цену');
+                return;
+            }
+            
+            // In real app: save to Supabase table 'lots'
+            console.log('Lot created:', {title, desc, price, user: currentUser.id});
+            alert('Лот создан! (в реальной версии сохранится в БД)');
+            hideCreateLotModal();
+            loadListings();
+        }
+
+        // Init
+        window.onload = checkAuth;
+    </script>
+</body>
+</html>
